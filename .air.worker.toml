@@ -1,0 +1,26 @@
+#:schema https://json.schemastore.org/any.json
+root = "."
+testdata_dir = "testdata"
+tmp_dir = "tmp"
+env_files = [".env"]
+
+[build]
+  cmd = "go build -o ./tmp/go-checkout-worker ./cmd/go-checkout"
+  entrypoint = ["./tmp/go-checkout-worker", "worker"]
+  delay = 500
+  exclude_dir = ["tmp", "vendor"]
+  exclude_regex = ["_test.go"]
+  include_ext = ["go", "tpl", "tmpl", "html"]
+  kill_delay = "0s"
+  log = "build-errors-worker.log"
+  send_interrupt = true
+  stop_on_error = true
+
+[color]
+  build = "yellow"
+  main = "magenta"
+  runner = "green"
+  watcher = "cyan"
+
+[misc]
+  clean_on_exit = true

@@ -1,0 +1,198 @@
+basePath: /
+definitions:
+  httpapi.CreateRequest:
+    properties:
+      amount_usd:
+        example: "100.00"
+        type: string
+      description:
+        example: Office supplies
+        type: string
+      transaction_date:
+        example: "2024-03-15"
+        type: string
+    type: object
+  httpapi.CreateResponse:
+    properties:
+      id:
+        example: 550e8400-e29b-41d4-a716-446655440000
+        type: string
+      status:
+        example: pending
+        type: string
+    type: object
+  httpapi.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  httpapi.GetTransactionResponse:
+    properties:
+      amount_usd:
+        type: string
+      converted_amount:
+        type: string
+      currency:
+        type: string
+      description:
+        type: string
+      exchange_rate:
+        type: string
+      id:
+        type: string
+      rate_record_date:
+        type: string
+      transaction_date:
+        type: string
+    type: object
+  httpapi.ListTransactionsResponse:
+    properties:
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+      transactions:
+        items:
+          $ref: '#/definitions/httpapi.TransactionSummary'
+        type: array
+    type: object
+  httpapi.TransactionSummary:
+    properties:
+      amount_usd:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      status:
+        type: string
+      transaction_date:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: 'REST API for purchase transactions: synchronous validation, Redis-backed
+    Idempotency-Key, asynchronous persistence via RabbitMQ, listing with pagination,
+    and Treasury Reporting Rates of Exchange for currency conversion on read.'
+  title: go-checkout API
+  version: "1.0"
+paths:
+  /transactions:
+    get:
+      description: Returns stored transactions (newest first), paginated. Does not
+        perform FX conversion.
+      parameters:
+      - description: Page size (default 100, max 1000)
+        in: query
+        name: limit
+        type: integer
+      - description: Offset (default 0)
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.ListTransactionsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: List transactions
+      tags:
+      - transactions
+    post:
+      consumes:
+      - application/json
+      description: Validates input synchronously; durable write is asynchronous via
+        RabbitMQ. Idempotency-Key header is required.
+      parameters:
+      - description: Idempotency key (RFC-style)
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Purchase payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted — enqueue for persistence
+          schema:
+            $ref: '#/definitions/httpapi.CreateResponse'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "409":
+          description: Idempotency key reused with different body
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "503":
+          description: Queue or idempotency store unavailable
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Create purchase transaction
+      tags:
+      - transactions
+  /transactions/{id}:
+    get:
+      description: Returns stored transaction with amount converted using Treasury
+        rates for the purchase date (within 6-month window).
+      parameters:
+      - description: Transaction UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Treasury country_currency_desc (e.g. Canada-Dollar)
+        in: query
+        name: currency
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.GetTransactionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "422":
+          description: No Treasury rate in window
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Treasury API error
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Get transaction with FX conversion
+      tags:
+      - transactions
+schemes:
+- http
+swagger: "2.0"
